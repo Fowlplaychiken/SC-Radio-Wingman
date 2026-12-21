@@ -51,6 +51,8 @@ For these sources, install [yt-dlp](https://github.com/yt-dlp/yt-dlp#installatio
 
 ## Use a tablet
 
+Switching Wingman channels closes the player, even if you started it from a tablet. When upgrading from an earlier version, quit Wingman completely once before installing to clear any paused player left by the previous version.
+
 Follow the [Wingman Navigation display setup](https://github.com/Fowlplaychiken/SC-VerseMFD-Wingman-Module#add-a-display). Use the same assistant for SC Radio and Navigation. Turn on **Tablet controls**, allow **Wingman Controls** in VerseMFD and ask “Check tablet controls.”
 
 On **Radio console**, tap **Prev** or **Next** to browse the stations in your list. Audio continues until you choose **Tune** within 20 seconds. On older displays the same controls are on **Stations**. **Back** and **Skip** change tracks in a collection. **List** plays your personal playlist.
