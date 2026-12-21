@@ -552,6 +552,10 @@ class ScRadio(Skill):
                         "type": "integer", "minimum": 0,
                         "description": "For more stations, use the next station offset from the previous result.",
                     },
+                    "station_format": {
+                        "type": "string", "enum": ["json"],
+                        "description": "Only for kind=stations. Omit for speech. Use json for a page of station names.",
+                    },
                 },
             ),
             tool_definition(
@@ -622,8 +626,8 @@ class ScRadio(Skill):
     def _setting(self, name):
         return self.retrieve_custom_property_value(name, [])
 
-    def _sources(self):
-        config = self._setting("audio_config")
+    def _sources(self, *, include_music=True):
+        config = self._setting("audio_config") if include_music else None
         tracks = library_tracks(Path(get_audio_library_dir()), config) if config else []
         return stations_from(self._setting("stations") or ""), tracks
 
@@ -681,8 +685,16 @@ class ScRadio(Skill):
             return "SC Radio is disabled.", ""
 
     async def _execute(self, tool_name, parameters):
+        if "station_format" in parameters and (
+            tool_name != "sc_radio_list" or parameters.get("kind") != "stations"
+            or parameters["station_format"] != "json"
+        ):
+            return "Use station_format json only when listing stations."
         if tool_name == "sc_radio_list":
-            return await self._list(parameters.get("kind"), parameters.get("station_offset", 0))
+            return await self._list(
+                parameters.get("kind"), parameters.get("station_offset", 0),
+                json_page=parameters.get("station_format") == "json",
+            )
         if tool_name == "sc_radio_play":
             return await self._play(
                 parameters.get("kind"), parameters.get("name"), parameters.get("shuffle", False),
@@ -708,8 +720,8 @@ class ScRadio(Skill):
             return await self._control(parameters.get("action"))
         return "Unknown SC Radio command."
 
-    async def _list(self, kind, station_offset=0):
-        stations, paths = self._sources()
+    async def _list(self, kind, station_offset=0, *, json_page=False):
+        stations, paths = self._sources(include_music=kind != "stations")
         if type(station_offset) is not int or station_offset < 0:
             return "Choose a nonnegative station offset."
         if kind in (None, "stations") and self._pulsenet_enabled():
@@ -718,13 +730,23 @@ class ScRadio(Skill):
                 (name, url) for name, url in (await self.pulsenet.stations()).items()
                 if name.casefold() not in configured
             )
-        if station_offset and station_offset >= len(stations):
+        # Never rewrite a label: the selected name must still resolve to the same station.
+        names = stations.keys()
+        if json_page:
+            names = [name for name in names if name.isprintable() and "://" not in name]
+        total = len(names)
+        if station_offset and station_offset >= total:
             return "No more stations."
         end = station_offset + 32
-        page = islice(stations, station_offset, end)
+        page = islice(names, station_offset, end)
+        if json_page:
+            return json.dumps({
+                "v": 1, "offset": station_offset, "total": total, "names": list(page),
+                "next_offset": end if end < total else None,
+            })
         station_list = f"Stations: {', '.join(page) or 'none'}."
-        if end < len(stations):
-            station_list += f" Showing {station_offset + 1}–{end} of {len(stations)}. Next station offset: {end}."
+        if end < total:
+            station_list += f" Showing {station_offset + 1}–{end} of {total}. Next station offset: {end}."
         if kind == "stations":
             return station_list
         tracks = self._tracks(paths)
@@ -740,7 +762,7 @@ class ScRadio(Skill):
             return "Shuffle must be true or false."
         if shuffle and kind not in ("playlist", "artist", "album", "genre"):
             return "Shuffle is only available for a music collection."
-        stations, paths = self._sources()
+        stations, paths = self._sources(include_music=kind not in ("station", "station_mix"))
         player_options = {"shuffle": shuffle}
         use_youtube = False
         if kind == "station":
