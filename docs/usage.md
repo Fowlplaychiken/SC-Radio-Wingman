@@ -53,13 +53,20 @@ For these sources, install [yt-dlp](https://github.com/yt-dlp/yt-dlp#installatio
 
 Follow the [Wingman Navigation display setup](https://github.com/Fowlplaychiken/SC-VerseMFD-Wingman-Module#add-a-display). Use the same assistant for SC Radio and Navigation. Turn on **Tablet controls**, allow **Wingman Controls** in VerseMFD and ask “Check tablet controls.”
 
-On **Wingman · Stations**, tap **Prev** or **Next** to browse. Tap **Tune** within 20 seconds to switch. If your selection expires or the list changes, choose the station again. For precise volume, say “Set music volume to 15%.”
+On **Radio console**, tap **Prev** or **Next** to browse the stations in your list. Audio continues until you choose **Tune** within 20 seconds. On older displays the same controls are on **Stations**. **Back** and **Skip** change tracks in a collection. **List** plays your personal playlist.
 
-The display follows playback changes made through SC Radio. While idle, it shows the volume for the next station. Changes made in another player may not appear. If a station name is missing, try a short name that starts with a letter or digit and uses only English letters, digits, spaces, hyphens or underscores.
+The meter shows your chosen volume. Say “Set music volume to 15%” for an exact setting. With **Wingman Controls 0.1.4**, long song titles scroll while playing. A station that sends no usable song tags shows just its name. If a name is hidden, use a short, unique label without a filename, link or address.
+
+### Make room for voice chat on Windows
+
+Enable **Let the Discord voice panel lower music** in SC Radio if you use the separate Voice Comms companion. Choose **Lower** for a quarter of the chosen level or **Silence** for zero. **Off** leaves your music alone. The companion must be running and have a signal. Its audio mode includes Discord notifications. Speaker detection requires Discord voice access.
+
+SC Radio fades back after a short pause. If you adjust the volume during a call, it returns to the new level. This leaves the game, other players, assistant voice and your mute setting alone.
 
 ## Privacy
 
-- The tablet can show station names, playback state, mute status and volume. SC Radio keeps personal track titles, file paths and stream addresses out of the tablet status. Use station names you’re comfortable displaying.
+- Paired displays can show broadcast station and song labels, playback state, mute status and volume. Personal song and artist tags require **Show personal song titles on paired displays**. Missing tags stay blank. SC Radio never uses a filename or address as the display title.
+- The optional voice feature reads a local lower-or-silence signal. It receives no participant names, channel data or audio.
 - Online playback contacts the station or media provider. With PulseNet enabled, browsing can also fetch station lists from GitHub and YouTube. Use public links and leave credentials out of the station list.
 - SC Radio reads personal music tags locally. When reporting a problem, remove private names, paths and URLs from any logs you share.
 
