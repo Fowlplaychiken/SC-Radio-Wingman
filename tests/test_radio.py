@@ -773,3 +773,136 @@ def test_player_correlates_ipc_response_and_reports_disconnect(radio):
             await player.command("get_property", "pause")
 
     asyncio.run(run())
+
+
+def test_only_explicit_safe_tags_reach_displays(radio):
+    from sc_radio_display import display_text, song_label
+
+    assert song_label({"ARTIST": "Pilots", "TiTle": "Low Orbit"}) == "Pilots — Low Orbit"
+    assert song_label({"icy-title": "New Track", "TITLE": "Station"}) == "New Track"
+    assert song_label({"StreamTitle": "夜航"}) == "夜航"
+    assert display_text("Lunar FM 98.3 & Co.") == "Lunar FM 98.3 & Co."
+    assert song_label({"title": "a" * 200}) is None  # A long hex identifier.
+    assert len(song_label({"title": "Low Orbit " * 20})) == 96
+    for tags in ({"filename": "private"}, {"media-title": "private"}, {"title": "x.mp3"},
+                 {"title": "bad\nname"}, {"title": "https://stream.invalid/?id=42"},
+                 {"title": "C:\\Music\\song.wav"}, {"title": "Someone@example.com"},
+                 {"title": "bad\u202evalue"}, {"title": "{plugins.name}"}, {"title": "a" * 520}):
+        assert song_label(tags) is None
+
+
+def test_private_tracks_need_consent_and_do_not_enter_model_answers(radio):
+    config = {"stations": "", "tablet_music_titles": False}
+    skill = radio.ScRadio(config, None, None)
+    calls = []
+    skill.player = SimpleNamespace(running=True, ipc_address="owned", _connect=None,
+                                   titles=SimpleNamespace(sample=lambda *args: calls.append(1) or "A Song"))
+    skill.source = ("song", "private filename")
+    skill.display_paused = False
+    assert "song" not in json.loads(skill._display_status(panel=True)) and not calls
+    config["tablet_music_titles"] = True
+    assert json.loads(skill._display_status(panel=True))["song"] == "A Song"
+    assert "song" not in json.loads(skill._display_status())
+    config["tablet_music_titles"] = False
+    skill.source = ("station", "Lunar FM")
+    assert json.loads(skill._display_status(panel=True))["song"] == "A Song"
+    skill.player.running = False
+    assert "song" not in json.loads(skill._display_status(panel=True))
+    assert calls == [1, 1]
+
+
+def test_player_tags_follow_track_and_subscription_ends_on_stop(radio):
+    class Writer:
+        def __init__(self):
+            self.commands = []
+            self.closed = False
+
+        def write(self, data):
+            self.commands.append(json.loads(data)["command"])
+
+        async def drain(self):
+            pass
+
+        def close(self):
+            self.closed = True
+
+    async def run():
+        reader, writer = asyncio.StreamReader(), Writer()
+        player = radio.Player()
+
+        async def connect(address):
+            assert address == "owned"
+            return reader, writer
+
+        def sample():
+            return player.titles.sample("owned", connect)
+
+        async def send(message, expected):
+            reader.feed_data(json.dumps(message).encode() + b"\n")
+            async with asyncio.timeout(1):
+                while sample() != expected:
+                    await asyncio.sleep(0.005)
+
+        assert sample() is None
+        event = {"event": "property-change", "id": 1, "name": "metadata"}
+        await send({**event, "data": {"icy-title": "First"}}, "First")
+        await send({**event, "data": {"icy-title": "Second"}}, "Second")
+        await send({"event": "end-file"}, None)
+        await send({**event, "data": {"title": "Third"}}, "Third")
+        assert writer.commands == [["observe_property", 1, "metadata"]]
+        await player.stop()
+        assert writer.closed and player.titles._task is None and player.titles.title is None
+
+    asyncio.run(run())
+
+
+def test_focus_releases_to_the_new_manual_level_even_after_silence(radio):
+    focus = radio.RadioFocus()
+    assert focus.level(80) == 80
+    focus.step(0.25, 5, 0.22)
+    assert focus.level(80) == 20
+    focus.step(1.0, 5.5, 0.5)
+    assert focus.level(40) == 10
+    focus.step(0.0, 5.6, 0.1)
+    assert focus.level(40) == 0
+    focus.step(1.0, 6, 0.4)
+    assert focus.level(40) == 0
+    focus.step(1.0, 6.3, 0.1)
+    assert 0 < focus.level(40) < 40
+    focus.step(1.0, 7.3, 1.0)
+    assert focus.level(40) == 40
+
+
+def test_ducking_only_changes_the_owned_player_and_stops(radio):
+    async def run():
+        changes = []
+        mode = ["lower"]
+        skill = radio.ScRadio({"stations": "", "audio_config": None}, None, None)
+
+        async def command(*args):
+            assert args[:2] == ("set_property", "volume")
+            changes.append(args[-1])
+
+        skill.volume = skill.display_volume = 80
+        skill.player = SimpleNamespace(running=True, command=command)
+        assert skill.focus._task is None
+        skill.focus.start(skill, lambda key: key == mode[0])
+        try:
+            async with asyncio.timeout(4):
+                while not changes or changes[-1] != 20:
+                    await asyncio.sleep(.01)
+                async with skill.lock:
+                    assert await skill._execute("sc_radio_volume", {"percent": 40}) == "SC Radio volume set to 40%."
+                    assert changes[-1] == 10
+                mode[0] = "silence"
+                while changes[-1] != 0:
+                    await asyncio.sleep(.01)
+                mode[0] = ""
+                while changes[-1] != 40:
+                    await asyncio.sleep(.01)
+                assert skill.display_volume == 40 and max(changes[changes.index(0):]) == 40
+        finally:
+            await skill.focus.stop()
+        assert skill.focus._task is None and skill.focus.gain == 1.0
+
+    asyncio.run(run())
