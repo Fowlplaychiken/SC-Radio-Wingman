@@ -21,6 +21,8 @@ FILES = (
     "LICENSE",
     "NOTICE.md",
     "README.md",
+    "docs/usage.md",
+    "logo.png",
     "assets/sc-radio.svg",
     "default_config.yaml",
     "main.py",
@@ -38,6 +40,10 @@ def main():
     parser.add_argument("output", type=Path, help="Path to the new sc_radio ZIP")
     out = parser.parse_args().output
     members = {name: (ROOT / name).read_bytes() for name in FILES}
+    # Download links are relative on GitHub. Offline, point back to the public archive.
+    members["README.md"] = members["README.md"].replace(
+        b"](downloads/", b"](https://github.com/Fowlplaychiken/SC-Radio-Wingman/raw/NewRepo/downloads/"
+    )
     for name, digest in TINYTAG_HASHES.items():
         if sha256(members[name]).hexdigest() != digest:
             parser.error(f"bundled TinyTag bytes differ from the pinned upstream wheel: {name}")
