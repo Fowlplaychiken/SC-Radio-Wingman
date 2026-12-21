@@ -28,6 +28,7 @@ FILES = (
     "setup-player.ps1",
     "dependencies/sc_radio_pulsenet.py",
     "dependencies/sc_radio_sources.py",
+    "dependencies/sc_panel_link_v1.py",
     *TINYTAG_HASHES,
 )
 

@@ -17,6 +17,69 @@ ROOT = Path(__file__).resolve().parents[1]
 SKILL_DIR = ROOT
 
 
+def test_panel_reader_lifecycle_and_overlap(radio):
+    pilot = SimpleNamespace(name="test-profile")
+    first = radio.ScRadio({"audio_config": None}, None, pilot)
+    second = radio.ScRadio({"audio_config": None}, None, pilot)
+
+    async def run():
+        try:
+            assert await radio.sc_panel_link_v1.sample(pilot, "radio") is None
+            await second.unload()
+            result = await radio.sc_panel_link_v1.sample(pilot, "radio")
+            assert json.loads(result)["state"] == "idle"
+            assert first.portal._thread is None
+            await first.unload()
+            assert await radio.sc_panel_link_v1.sample(pilot, "radio") is None
+            assert await first._panel_reading() is None
+        finally:
+            await first.unload()
+            await second.unload()
+
+    asyncio.run(run())
+
+
+def test_display_status_is_read_only_and_does_not_wait_for_playback(radio):
+    skill = radio.ScRadio({"stations": "The Base = https://example.com/live", "audio_config": None}, None, None)
+
+    async def run():
+        try:
+            async def start(*args, **kwargs):
+                skill.player.process = SimpleNamespace(returncode=None)
+
+            async def command(*args):
+                return None
+
+            skill.player.start = start
+            skill.player.command = command
+            await skill._play("station", "The Base")
+            await skill._control("pause")
+            await skill._control("mute")
+            # A held playback lock must not delay display requests.
+            async with skill.lock:
+                body = await asyncio.wait_for(
+                    skill.execute_tool("sc_radio_control", {"action": "status", "status_format": "display"}, None),
+                    timeout=1,
+                )
+            assert json.loads(body[0]) == {
+                "v": 1, "state": "paused", "volume": 50, "muted": True, "station": "The Base",
+            }
+            skill.display_paused = None
+            assert json.loads(skill._display_status())["state"] == "unknown"
+            skill.source = ("song", "private filename")
+            skill.display_paused = False
+            skill.display_station = None
+            assert json.loads(skill._display_status())["station"] is None
+            skill.player.process = None
+            assert json.loads(skill._display_status()) == {
+                "v": 1, "state": "idle", "volume": 50, "muted": None, "station": None,
+            }
+        finally:
+            await skill.unload()
+
+    asyncio.run(run())
+
+
 @pytest.fixture
 def radio(monkeypatch, tmp_path):
     # Stock ModuleManager loads main.py by filename with a top-level module name.
@@ -27,6 +90,7 @@ def radio(monkeypatch, tmp_path):
     class Skill:
         def __init__(self, config, settings, wingman):
             self.config = config
+            self.wingman = wingman
             self.unloaded = False
 
         def retrieve_custom_property_value(self, name, errors):
