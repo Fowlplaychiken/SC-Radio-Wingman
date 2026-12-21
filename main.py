@@ -699,6 +699,16 @@ class ScRadio(Skill):
             await super().unload()
 
     async def execute_tool(self, tool_name, parameters, benchmark):
+        # A tablet uses SkillTools.invoke directly, without the voice activation
+        # step. Core 3.2.16 unloads only prepared skills on a channel switch.
+        # Register for cleanup before opening the worker or starting any audio.
+        if self.closed:
+            return "SC Radio is disabled.", ""
+        if not self.is_prepared:
+            ready, _ = await self.ensure_activated()
+            if not ready or self.closed:
+                return "SC Radio is unavailable.", ""
+
         async def execute_on_owner_loop():
             # This snapshot has no awaits or player I/O. It must not queue behind playback.
             if tool_name == "sc_radio_control" and parameters.get("status_format") == "display" and parameters.get("action") == "status":

@@ -39,6 +39,50 @@ def test_panel_reader_lifecycle_and_overlap(radio):
     asyncio.run(run())
 
 
+def test_direct_tablet_call_registers_for_channel_cleanup(radio):
+    pilot = SimpleNamespace(name="tablet")
+    config = {"stations": "Test = https://example.com/stream", "audio_config": None}
+
+    async def run():
+        current = radio.ScRadio(config, None, pilot)
+        try:
+            assert current.is_prepared is False
+            await current.execute_tool("sc_radio_list", {"kind": "stations"}, None)
+            worker = current.portal._thread
+            assert worker.is_alive()
+            # WingmanSkillManager.unload_skills skips unprepared skills.
+            if current.is_prepared:
+                await current.unload()
+            assert current.closed and not worker.is_alive()
+            replacement = radio.ScRadio(config, None, pilot)
+            try:
+                state = await radio.sc_panel_link_v1.sample(pilot, "radio")
+                assert json.loads(state)["state"] == "idle"
+            finally:
+                await replacement.unload()
+        finally:
+            await current.unload()
+
+    asyncio.run(run())
+
+
+def test_failed_preparation_never_starts_the_radio_worker(radio):
+    async def denied():
+        return False, "private validation detail"
+
+    async def run():
+        skill = radio.ScRadio({}, None, None)
+        skill.ensure_activated = denied
+        try:
+            result = await skill.execute_tool("sc_radio_list", {"kind": "stations"}, None)
+            assert result == ("SC Radio is unavailable.", "")
+            assert skill.portal._thread is None
+        finally:
+            await skill.unload()
+
+    asyncio.run(run())
+
+
 def test_display_status_is_read_only_and_does_not_wait_for_playback(radio):
     skill = radio.ScRadio({"stations": "The Base = https://example.com/live", "audio_config": None}, None, None)
 
@@ -92,6 +136,11 @@ def radio(monkeypatch, tmp_path):
             self.config = config
             self.wingman = wingman
             self.unloaded = False
+            self.is_prepared = False
+
+        async def ensure_activated(self):
+            self.is_prepared = True
+            return True, ""
 
         def retrieve_custom_property_value(self, name, errors):
             return self.config.get(name)

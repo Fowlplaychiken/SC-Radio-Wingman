@@ -2,7 +2,7 @@
 
 Ask the [Wingman AI](https://www.wingman-ai.com/) voice assistant to play **Star Citizen Radio**, **The Base** or **HCN Radio**. Add your own stations, podcasts or music. SC Radio has its own volume, so you can turn down the music without changing Wingman’s voice.
 
-**[Download SC Radio](downloads/sc_radio-0.2.9.zip)** · [SHA-256 checksum](downloads/sc_radio-0.2.9.zip.sha256) · [Setup and troubleshooting](docs/usage.md)
+**[Download SC Radio](downloads/sc_radio-0.2.10.zip)** · [SHA-256 checksum](downloads/sc_radio-0.2.10.zip.sha256) · [Setup and troubleshooting](docs/usage.md)
 
 ![SC Radio station dial](assets/sc-radio.svg)
 
