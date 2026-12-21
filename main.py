@@ -20,6 +20,8 @@ from urllib.parse import urlsplit
 from uuid import uuid4
 
 import sc_panel_link_v1
+from sc_radio_display import TitleFeed, display_text
+from sc_radio_focus import RadioFocus
 from sc_radio_pulsenet import PulseNetCatalog
 from sc_radio_sources import TIMEOUT_SECONDS, latest_audio_enclosure, validate_feed_url
 from sc_radio_tinytag import TinyTag, TinyTagException
@@ -275,6 +277,8 @@ class Player:
         self.reader = self.writer = None
         self.socket_dir = None
         self.request_id = 0
+        self.ipc_address = None
+        self.titles = TitleFeed()
 
     @property
     def running(self):
@@ -326,6 +330,7 @@ class Player:
                 # A short spawn-to-assignment window remains; if binding fails, stop and reap mpv.
                 self.job_handle = _windows_job_for_pid(self.process.pid)
             await asyncio.wait_for(self._wait_for_audio(address), 25 if youtube_resolver else 8)
+            self.ipc_address = address
         except (OSError, TimeoutError, PlaybackError):
             await self.stop()
             if youtube_resolver:
@@ -387,6 +392,8 @@ class Player:
         raise PlaybackError("The radio player did not respond.")
 
     async def stop(self):
+        self.ipc_address = None
+        await self.titles.close()
         if self.writer:
             self.writer.close()
             self.writer = self.reader = None
@@ -534,6 +541,7 @@ class ScRadio(Skill):
         super().__init__(config=config, settings=settings, wingman=wingman)
         self.portal = SkillLoopPortal()
         self.player = Player()
+        self.focus = RadioFocus()
         self.pulsenet = PulseNetCatalog()
         self.lock = asyncio.Lock()
         self.source = None
@@ -547,14 +555,14 @@ class ScRadio(Skill):
         self._detach_panel = sc_panel_link_v1.attach(self.wingman, "radio", self._panel_reading)
 
     async def _panel_reading(self):
-        # Read on the owner loop without taking the playback lock or querying mpv.
+        # Never await the player or take the playback lock for a screen read.
         if self.closed:
             return None
         if self.portal._thread is None:
             return self._display_status()
 
         async def snapshot():
-            return None if self.closed else self._display_status()
+            return None if self.closed else self._display_status(panel=True)
 
         try:
             return await self.portal.call(snapshot)
@@ -679,6 +687,7 @@ class ScRadio(Skill):
 
     async def _unload_on_owner_loop(self):
         async with self.lock:
+            await self.focus.stop()
             await self.player.stop()
 
     async def unload(self):
@@ -745,7 +754,7 @@ class ScRadio(Skill):
                 return "Choose an integer volume from 0 to 100 or give one relative change."
             if self.player.running:
                 self.display_volume = None
-                await self.player.command("set_property", "volume", percent)
+                await self.player.command("set_property", "volume", self.focus.level(percent))
             self.volume = percent
             self.display_volume = percent
             return f"SC Radio volume set to {percent}%."
@@ -875,6 +884,7 @@ class ScRadio(Skill):
             player_options["youtube_resolver"] = str(Path(resolver).resolve())
         if shuffle and kind != "playlist":
             label = f"Shuffled {label}"
+        await self.focus.stop()
         self.source = None
         self.display_paused = self.display_muted = self.display_station = self.display_volume = None
         await self.player.start(
@@ -883,11 +893,13 @@ class ScRadio(Skill):
         self.source = (kind, label)
         self.display_paused = self.display_muted = False
         self.display_volume = self._volume()
-        if kind == "station" and label in stations and re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9 _-]{0,59}", label):
-            self.display_station = label
+        if kind in ("station", "online_playlist"):
+            self.display_station = display_text(label, 60)
+        if self._setting("discord_ducking") is True:
+            self.focus.start(self)
         return f"Playing {label}."
 
-    def _display_status(self):
+    def _display_status(self, *, panel=False):
         if not self.player.running:
             state = "idle"
         elif not self.source or self.display_paused is None:
@@ -896,12 +908,21 @@ class ScRadio(Skill):
             state = "paused" if self.display_paused else "playing"
         active = state in ("playing", "paused")
         volume = self.display_volume if active else (self._volume() if state == "idle" else None)
+        # The optional tag never enters the voice/model tool response. Local files
+        # require separate consent. Unlabelled tracks never use a path as a title.
+        extra = {}
+        if panel and active and self.source and getattr(self.player, "ipc_address", None):
+            broadcast = self.source[0] in ("station", "station_mix", "online_playlist")
+            if broadcast or self._setting("tablet_music_titles") is True:
+                title = self.player.titles.sample(self.player.ipc_address, self.player._connect)
+                if title and title != self.display_station:
+                    extra["song"] = title
         return json.dumps({
-            "v": 1, "state": state,
+            "v": 1, "state": state, **extra,
             "volume": volume if type(volume) is int and 0 <= volume <= 100 else None,
             "muted": self.display_muted if active else None,
             "station": self.display_station if active else None,
-        })
+        }, ensure_ascii=False)
 
     def _find_music(self, kind, name, artist, album, paths):
         key = music_key(name)
@@ -954,6 +975,7 @@ class ScRadio(Skill):
 
     async def _control(self, action):
         if action == "stop":
+            await self.focus.stop()
             self.display_paused = None
             await self.player.stop()
             self.source = None

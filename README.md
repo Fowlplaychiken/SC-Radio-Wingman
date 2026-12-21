@@ -2,7 +2,7 @@
 
 Ask the [Wingman AI](https://www.wingman-ai.com/) voice assistant to play **Star Citizen Radio**, **The Base** or **HCN Radio**. Add your own stations, podcasts or music. SC Radio has its own volume, so you can turn down the music without changing Wingman’s voice.
 
-**[Download SC Radio](downloads/sc_radio-0.2.8.zip)** · [SHA-256 checksum](downloads/sc_radio-0.2.8.zip.sha256) · [Setup and troubleshooting](docs/usage.md)
+**[Download SC Radio](downloads/sc_radio-0.2.9.zip)** · [SHA-256 checksum](downloads/sc_radio-0.2.9.zip.sha256) · [Setup and troubleshooting](docs/usage.md)
 
 ![SC Radio station dial](assets/sc-radio.svg)
 
@@ -23,4 +23,6 @@ For personal music, add MP3 or WAV files to Wingman’s **Audio Library**. Selec
 
 ## Optional tablet controls
 
-Enable [Wingman Navigation](https://github.com/Fowlplaychiken/SC-VerseMFD-Wingman-Module) for the same assistant and turn on **Tablet controls**. In [VerseMFD](https://mfd.verseguide.com/), open **Wingman · Stations**. Browse with **Prev** or **Next** while the current station plays. Tap **Tune** to switch. Use voice for an exact volume.
+Enable [Wingman Navigation](https://github.com/Fowlplaychiken/SC-VerseMFD-Wingman-Module) for the same assistant and turn on **Tablet controls**. In [VerseMFD](https://mfd.verseguide.com/), add **Wingman · Radio console**. Browse your own stations with **Prev** and **Next**, then tap **Tune**. Long song titles scroll when a station supplies them.
+
+[Display options and Discord audio](docs/usage.md#use-a-tablet) · [Add stations](docs/usage.md)
