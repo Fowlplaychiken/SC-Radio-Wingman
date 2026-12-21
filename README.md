@@ -2,7 +2,7 @@
 
 Tune in to **Star Citizen Radio**, **The Base** or **HCN Radio** by voice. Add a public station or podcast, or let Wingman shuffle music you’ve selected from your Audio Library. SC Radio controls its own audio volume.
 
-**[Download SC Radio for Wingman](https://raw.githubusercontent.com/Fowlplaychiken/SC-Radio-Wingman/NewRepo/downloads/sc_radio-0.2.5.zip)** · Windows tested · Wingman custom skills API v3
+**[Download SC Radio for Wingman](https://raw.githubusercontent.com/Fowlplaychiken/SC-Radio-Wingman/NewRepo/downloads/sc_radio-0.2.6.zip)** · Windows tested · Wingman custom skills API v3
 
 ![SC Radio station dial](assets/sc-radio.svg)
 
@@ -35,6 +35,8 @@ My podcast = rss:https://podcast.example.org/feed.xml
 ```
 
 Replace the example addresses with the broadcaster’s HTTPS audio stream or the publisher’s RSS feed. For a podcast, SC Radio looks for a playable recent episode, using the publication date when available. [Star Citizen Radio on Live365](https://live365.com/station/Star-Citizen-Radio-a31263) · [Preset sources](NOTICE.md)
+
+**Using a tablet?** With [Wingman Navigation](https://github.com/Fowlplaychiken/SC-VerseMFD-Wingman-Module) 0.1.7 or later, open **Wingman → Stations**. Use the arrows to browse, then tap **Tune** to listen. Browsing keeps the current audio playing. Give each station a short, readable name.
 
 <details>
 <summary><strong>Listen to public YouTube, Twitch or PulseNet</strong></summary>

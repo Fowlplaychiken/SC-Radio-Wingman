@@ -274,6 +274,93 @@ def test_large_station_catalogue_lists_in_pages(radio):
         asyncio.run(skill.unload())
 
 
+def test_station_directory_preserves_playable_names_and_configured_precedence(radio, monkeypatch):
+    label = 'Straße, "Orbit"'
+    config = {"stations": f"{label} = https://example.org/private-stream", "audio_config": None}
+    skill = radio.ScRadio(config, None, None)
+    starts = []
+
+    async def catalogue():
+        assert config["pulsenet_enabled"]
+        return {
+            'STRASSE, "ORBIT"': "https://example.org/shadow",
+            "PulseNet": "https://example.org/live",
+            "Jazz, 雨": "https://example.org/playlist",
+        }
+
+    async def start(_executable, sources, volume, **options):
+        starts.append(sources)
+
+    monkeypatch.setattr(skill.pulsenet, "stations", catalogue)
+    monkeypatch.setattr(skill.player, "start", start)
+    tools = dict(skill.get_tools())
+    schema = tools["sc_radio_list"]["function"]["parameters"]
+    assert schema["properties"]["station_format"]["enum"] == ["json"]
+    assert "station_format" not in schema["required"]
+    assert all("station_format" not in spec["function"]["parameters"]["properties"]
+               for name, spec in tools.items() if name != "sc_radio_list")
+    args = {"kind": "stations", "station_format": "json"}
+    try:
+        result, speech = asyncio.run(skill.execute_tool("sc_radio_list", args, None))
+        assert not speech
+        assert json.loads(result) == {"v": 1, "offset": 0, "total": 1, "names": [label], "next_offset": None}
+        config["pulsenet_enabled"] = True
+        result, _ = asyncio.run(skill.execute_tool("sc_radio_list", args, None))
+        page = json.loads(result)
+        assert page == {
+            "v": 1, "offset": 0, "total": 3, "names": [label, "PulseNet", "Jazz, 雨"], "next_offset": None,
+        }
+        assert asyncio.run(skill.execute_tool("sc_radio_list", {"kind": "stations"}, None)) == (
+            f"Stations: {label}, PulseNet, Jazz, 雨.", "",
+        )
+        assert not starts
+        play = {"kind": "station", "name": page["names"][0]}
+        assert asyncio.run(skill.execute_tool("sc_radio_play", play, None)) == (f"Playing {label}.", "")
+        assert starts == [["https://example.org/private-stream"]]
+    finally:
+        asyncio.run(skill.unload())
+
+
+def test_station_directory_pages_only_display_names_and_rejects_invalid_requests(radio, monkeypatch):
+    config = {"stations": "", "audio_config": SimpleNamespace(files=[])}
+    skill = radio.ScRadio(config, None, None)
+    monkeypatch.setattr(radio, "get_audio_library_dir", lambda: pytest.fail("Unexpected music lookup"))
+
+    def call(**args):
+        result, speech = asyncio.run(skill.execute_tool("sc_radio_list", args, None))
+        assert not speech
+        return result
+
+    request = {"kind": "stations", "station_format": "json"}
+    try:
+        assert json.loads(call(**request)) == {"v": 1, "offset": 0, "total": 0, "names": [], "next_offset": None}
+        assert call(**request, station_offset=1) == "No more stations."
+        assert call(kind="stations") == "Stations: none."
+        result, _ = asyncio.run(skill.execute_tool(
+            "sc_radio_play", {"kind": "station", "name": "Missing"}, None,
+        ))
+        assert result.startswith("Source not found.")
+        names = [f"Mix {i}" for i in range(64)]
+        labels = ["Bad\u202ename", "https://example.org/hidden", *names]
+        config["stations"] = "\n".join(f"{name} = https://example.org/{i}" for i, name in enumerate(labels))
+        first = json.loads(call(**request))
+        assert first == {"v": 1, "offset": 0, "total": 64, "names": names[:32], "next_offset": 32}
+        assert json.loads(call(**request, station_offset=first["next_offset"])) == {
+            "v": 1, "offset": 32, "total": 64, "names": names[32:], "next_offset": None,
+        }
+        assert call(**request, station_offset=64) == "No more stations."
+        for invalid in (-1, True, 1.5, "1", None):
+            assert call(**request, station_offset=invalid) == "Choose a nonnegative station offset."
+        for args in ({"station_format": "json"}, {"kind": "songs", "station_format": "json"},
+                     {"kind": "stations", "station_format": "xml"}, {"kind": "stations", "station_format": None}):
+            assert "only when listing stations" in call(**args)
+        assert "only when listing stations" in asyncio.run(skill.execute_tool(
+            "sc_radio_play", {"kind": "station", "name": "Mix 1", "station_format": "json"}, None,
+        ))[0]
+    finally:
+        asyncio.run(skill.unload())
+
+
 @pytest.mark.skipif(os.name != "nt", reason="Windows player discovery")
 def test_windows_player_prefers_existing_and_checks_managed_hash(radio, tmp_path, monkeypatch):
     for name in ("ProgramFiles", "LOCALAPPDATA", "USERPROFILE"):
