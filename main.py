@@ -19,6 +19,7 @@ from typing import NamedTuple
 from urllib.parse import urlsplit
 from uuid import uuid4
 
+import sc_panel_link_v1
 from sc_radio_pulsenet import PulseNetCatalog
 from sc_radio_sources import TIMEOUT_SECONDS, latest_audio_enclosure, validate_feed_url
 from sc_radio_tinytag import TinyTag, TinyTagException
@@ -538,7 +539,27 @@ class ScRadio(Skill):
         self.source = None
         self.track_cache = {}
         self.volume = None
+        self.display_paused = None
+        self.display_muted = None
+        self.display_station = None
+        self.display_volume = None
         self.closed = False
+        self._detach_panel = sc_panel_link_v1.attach(self.wingman, "radio", self._panel_reading)
+
+    async def _panel_reading(self):
+        # Read on the owner loop without taking the playback lock or querying mpv.
+        if self.closed:
+            return None
+        if self.portal._thread is None:
+            return self._display_status()
+
+        async def snapshot():
+            return None if self.closed else self._display_status()
+
+        try:
+            return await self.portal.call(snapshot)
+        except SkillLoopClosed:
+            return None
 
     def get_tools(self):
         return [
@@ -597,7 +618,11 @@ class ScRadio(Skill):
                             "pause", "resume", "skip", "previous", "restart", "stop", "status",
                             "mute", "unmute", "repeat_one", "repeat_all", "repeat_off",
                         ],
-                    }
+                    },
+                    "status_format": {
+                        "type": "string", "enum": ["display"],
+                        "description": "For action=status only. Return read-only display JSON; omit for speech.",
+                    },
                 },
                 ("action",),
             ),
@@ -658,6 +683,7 @@ class ScRadio(Skill):
 
     async def unload(self):
         self.closed = True
+        self._detach_panel()
         try:
             await self.portal.aclose(self._unload_on_owner_loop)
         finally:
@@ -665,6 +691,9 @@ class ScRadio(Skill):
 
     async def execute_tool(self, tool_name, parameters, benchmark):
         async def execute_on_owner_loop():
+            # This snapshot has no awaits or player I/O. It must not queue behind playback.
+            if tool_name == "sc_radio_control" and parameters.get("status_format") == "display" and parameters.get("action") == "status":
+                return ("SC Radio is disabled." if self.closed else self._display_status()), ""
             async with self.lock:
                 if self.closed:
                     return "SC Radio is disabled.", ""
@@ -685,6 +714,8 @@ class ScRadio(Skill):
             return "SC Radio is disabled.", ""
 
     async def _execute(self, tool_name, parameters):
+        if "status_format" in parameters:
+            return "Use status_format display only with action status."
         if "station_format" in parameters and (
             tool_name != "sc_radio_list" or parameters.get("kind") != "stations"
             or parameters["station_format"] != "json"
@@ -713,8 +744,10 @@ class ScRadio(Skill):
             if type(percent) is not int or not 0 <= percent <= 100 or change is not None:
                 return "Choose an integer volume from 0 to 100 or give one relative change."
             if self.player.running:
+                self.display_volume = None
                 await self.player.command("set_property", "volume", percent)
             self.volume = percent
+            self.display_volume = percent
             return f"SC Radio volume set to {percent}%."
         if tool_name == "sc_radio_control":
             return await self._control(parameters.get("action"))
@@ -843,11 +876,32 @@ class ScRadio(Skill):
         if shuffle and kind != "playlist":
             label = f"Shuffled {label}"
         self.source = None
+        self.display_paused = self.display_muted = self.display_station = self.display_volume = None
         await self.player.start(
             self._setting("player_path") or "", sources, min(100, max(0, self._volume())), **player_options,
         )
         self.source = (kind, label)
+        self.display_paused = self.display_muted = False
+        self.display_volume = self._volume()
+        if kind == "station" and label in stations and re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9 _-]{0,59}", label):
+            self.display_station = label
         return f"Playing {label}."
+
+    def _display_status(self):
+        if not self.player.running:
+            state = "idle"
+        elif not self.source or self.display_paused is None:
+            state = "unknown"
+        else:
+            state = "paused" if self.display_paused else "playing"
+        active = state in ("playing", "paused")
+        volume = self.display_volume if active else (self._volume() if state == "idle" else None)
+        return json.dumps({
+            "v": 1, "state": state,
+            "volume": volume if type(volume) is int and 0 <= volume <= 100 else None,
+            "muted": self.display_muted if active else None,
+            "station": self.display_station if active else None,
+        })
 
     def _find_music(self, kind, name, artist, album, paths):
         key = music_key(name)
@@ -900,6 +954,7 @@ class ScRadio(Skill):
 
     async def _control(self, action):
         if action == "stop":
+            self.display_paused = None
             await self.player.stop()
             self.source = None
             return "SC Radio stopped."
@@ -935,10 +990,14 @@ class ScRadio(Skill):
             await self.player.command("playlist-next", "weak")
             return "Skipped to the next track."
         if action in ("pause", "resume"):
+            self.display_paused = None
             await self.player.command("set_property", "pause", action == "pause")
+            self.display_paused = action == "pause"
             return "SC Radio paused." if action == "pause" else "SC Radio resumed."
         if action in ("mute", "unmute"):
+            self.display_muted = None
             await self.player.command("set_property", "mute", action == "mute")
+            self.display_muted = action == "mute"
             return "SC Radio muted." if action == "mute" else "SC Radio unmuted."
         if action == "restart":
             if kind == "station":
