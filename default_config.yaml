@@ -1,7 +1,7 @@
 module: skills.sc_radio.main
 name: ScRadio
 api_version: 3
-version: 0.2.8
+version: 0.2.9
 display_name: SC Radio
 author: Star Citizen Computer contributors
 description:
@@ -32,6 +32,18 @@ custom_properties:
   - id: pulsenet_enabled
     name: PulseNet (YouTube)
     hint: Enable PulseNet stations using your installed yt-dlp and its YouTube JavaScript runtime.
+    property_type: boolean
+    value: false
+    required: false
+  - id: tablet_music_titles
+    name: Show personal song titles on paired displays
+    hint: Share tagged song titles and artists from your selected music. Broadcast tags can already appear on the radio display. Never uses the filename.
+    property_type: boolean
+    value: false
+    required: false
+  - id: discord_ducking
+    name: Let the Discord voice panel lower music
+    hint: On Windows, follow the companion's Lower or Silence setting while it reports voice activity. Only SC Radio changes. Leave off for constant volume.
     property_type: boolean
     value: false
     required: false
