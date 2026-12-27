@@ -1,10 +1,21 @@
 # Radio skill notices
 
-This skill ZIP contains no stream player binaries or audio recordings. It uses
-mpv for playback and Wingman's public v3 Audio Library file picker for the
-user's music selection. The skill source
+This skill ZIP contains no recordings or mpv executable. It uses Windows media
+playback or an installed copy of mpv and Wingman's public v3 Audio Library file
+picker for the user's music selection. The skill source
 is licensed under the repository's GPL-3.0 license in `LICENSE`. No mpv,
 Wingman, station or music implementation source is copied into the package.
+
+The Windows x64 distribution includes the MIT-licensed [Python/WinRT](https://github.com/pywinrt/pywinrt)
+projection, including its CPython 3.11 runtime extension. The [wheel lock](scripts/windows-audio.lock.json)
+lists the original PyPI artifacts and SHA-256 digests. The ZIP includes that list
+under `dependencies` and the upstream notices in `dependencies/licenses`.
+Only the release builder reads wheel downloads. The skill never runs pip.
+
+To reproduce the package from source, use `python scripts/package.py sc_radio.zip`.
+For an offline build, add `--wheels` with the path to the pinned wheels. On Windows
+x64 with Python 3.11 you can run `python scripts/check_windows_audio.py sc_radio.zip`
+to check playback and cleanup using silence at zero volume.
 
 The following direct HTTPS station feeds were verified from the broadcasters'
 own primary sources:

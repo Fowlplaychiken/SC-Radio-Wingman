@@ -474,6 +474,78 @@ def test_station_directory_pages_only_display_names_and_rejects_invalid_requests
         asyncio.run(skill.unload())
 
 
+def test_windows_player_fallback_is_lazy_and_scoped_to_missing_mpv(radio, monkeypatch):
+    calls = []
+
+    class Windows:
+        running = False
+
+        async def start(self, sources, volume, shuffle):
+            self.running = True
+            calls.append(("start", sources, volume, shuffle))
+
+        async def command(self, *args):
+            calls.append(args)
+
+        def close(self):
+            self.running = False
+            calls.append(("close",))
+
+    def missing(setting):
+        if setting:
+            raise radio.PlaybackError("Unverified player")
+        raise radio.PlayerMissing("No player")
+
+    monkeypatch.setattr(radio, "WindowsAudio", Windows)
+    monkeypatch.setattr(radio, "player_executable", missing)
+
+    async def exercise():
+        player = radio.Player()
+        assert player.windows is None and not player.running
+        with pytest.raises(radio.PlaybackError, match="Unverified"):
+            await player.start("invalid", ["a"], 7)
+        with pytest.raises(radio.PlaybackError, match="needs mpv"):
+            await player.start("", ["a"], 7, youtube_resolver="resolver")
+        assert not calls
+        await player.start("", ["chosen"], 7, shuffle=True)
+        assert player.running and player.process is None
+        await player.command("set_property", "mute", True)
+        await player.stop()
+        await player.stop()
+        assert not player.running
+        assert calls == [("start", ["chosen"], 7, True), ("set_property", "mute", True), ("close",)]
+
+    asyncio.run(exercise())
+
+
+def test_windows_audio_never_interprets_a_station_as_a_file_or_command(radio, tmp_path):
+    from sc_radio_windows import _uri
+
+    selected = tmp_path / "selected track.wav"
+    selected.touch()
+    assert _uri(str(selected)) == selected.as_uri()
+    assert _uri("https://radio.example.org/music") == "https://radio.example.org/music"
+    for value in ("http://radio.example.org/music", "file:///audio.wav", "relative.mp3", "app:open",
+                  "https://invalid@example.org/", "https://127.0.0.1/a", str(tmp_path / "other.wav")):
+        with pytest.raises(ValueError):
+            _uri(value)
+
+
+def test_windows_audio_error_does_not_pass_private_details_to_wingman(radio, monkeypatch):
+    async def fail(*args):
+        raise OSError("private file or station")
+
+    def missing(_):
+        raise radio.PlayerMissing("missing")
+
+    monkeypatch.setattr(radio, "player_executable", missing)
+    monkeypatch.setattr(radio.WindowsAudio, "start", fail)
+    player = radio.Player()
+    with pytest.raises(radio.PlaybackError, match="Windows could not play") as result:
+        asyncio.run(player.start("", ["chosen"], 15))
+    assert not player.running and "private" not in str(result.value)
+
+
 @pytest.mark.skipif(os.name != "nt", reason="Windows player discovery")
 def test_windows_player_prefers_existing_and_checks_managed_hash(radio, tmp_path, monkeypatch):
     for name in ("ProgramFiles", "LOCALAPPDATA", "USERPROFILE"):

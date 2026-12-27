@@ -1,11 +1,11 @@
 module: skills.sc_radio.main
 name: ScRadio
 api_version: 3
-version: 0.2.10
+version: 0.2.11
 display_name: SC Radio
 author: Star Citizen Computer contributors
 description:
-  en: Play community radio or your selected Wingman Audio Library songs by voice using mpv.
+  en: Play community radio or your selected Wingman Audio Library songs by voice or from VerseMFD.
 hint:
   en: List broadcast stations or personal music. Play by song, artist, album, or genre. Shuffle music, manage the queue, or control playback.
 tags:
@@ -16,7 +16,7 @@ discoverable_by_default: true
 custom_properties:
   - id: player_path
     name: mpv executable
-    hint: Leave blank to detect mpv. Enter an absolute executable path only to use a different copy.
+    hint: Leave blank for automatic playback. On Windows x64, SC Radio uses Windows audio if mpv is absent. Use mpv for stream titles and optional video services.
     property_type: string
     value: ""
     required: false
