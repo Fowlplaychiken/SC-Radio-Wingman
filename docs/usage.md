@@ -6,7 +6,9 @@
 
 Use Wingman AI with the public v3 skills API. After extracting the skill ZIP, look for `custom_skills/sc_radio/default_config.yaml`. If you see two nested `sc_radio` folders, move the inner one directly under `custom_skills`.
 
-SC Radio uses **mpv** for playback. Choose one setup method.
+**Windows x64 with Wingman AI 3.3.4** can play direct HTTPS audio, podcast audio and your selected WAV or MP3 files without a separate player. Leave **mpv executable** blank. If Wingman finds mpv, it keeps using it. Otherwise it loads the included Windows media adapter only when playback starts. Windows must have media features enabled. Playback depends on the stream format and available codecs.
+
+For broadcast song titles, other Python versions or a stream that Windows cannot decode, choose an [mpv](https://mpv.io/installation/) setup method.
 
 - **Windows x64 helper.** In the skill folder, right-click `setup-player.ps1` and choose **Run with PowerShell**. On Windows 11, you may need **Show more options**. The helper looks for an existing player. If needed, it downloads mpv and checks the archive and executable against [the bundled checksums](../player-windows.json). Leave **mpv executable** blank after a successful setup.
 - **Your own player.** [Install mpv](https://mpv.io/installation/) for your system. If Wingman can’t find it, set **SC Radio → mpv executable** to the full path of `mpv.exe` on Windows or `mpv` elsewhere.
@@ -44,7 +46,7 @@ Save and say “Play My podcast.” SC Radio looks for a recent playable audio e
 
 ### YouTube, Twitch and PulseNet
 
-For these sources, install [yt-dlp](https://github.com/yt-dlp/yt-dlp#installation) and a [supported JavaScript runtime](https://github.com/yt-dlp/yt-dlp/wiki/EJS). Make sure `yt-dlp` is on your system’s PATH, then restart Wingman.
+For these optional sources, use mpv with [yt-dlp](https://github.com/yt-dlp/yt-dlp#installation) and a [supported JavaScript runtime](https://github.com/yt-dlp/yt-dlp/wiki/EJS). Make sure `yt-dlp` is on your system’s PATH, then restart Wingman.
 
 - Add a public YouTube video, playlist or live link, or a Twitch channel or video, using `Name = URL` in **Station list**.
 - For [PulseNet playlists](https://www.youtube.com/@PulseNetLIVE/playlists), enable **PulseNet (YouTube)** and try “Tune in to PulseNet” or “Play Crosswind.”
@@ -53,11 +55,11 @@ For these sources, install [yt-dlp](https://github.com/yt-dlp/yt-dlp#installatio
 
 Switching Wingman channels closes the player, even if you started it from a tablet. When upgrading from an earlier version, quit Wingman completely once before installing to clear any paused player left by the previous version.
 
-Follow the [Wingman Navigation display setup](https://github.com/Fowlplaychiken/SC-VerseMFD-Wingman-Module#add-a-display). Use the same assistant for SC Radio and Navigation. Turn on **Tablet controls**, allow **Wingman Controls** in VerseMFD and ask “Check tablet controls.”
+The [VerseMFD setup ZIP](https://github.com/Fowlplaychiken/SC-VerseMFD-Wingman-Module#add-a-display) includes SC Radio and the Wingman Navigation skill. Keep a single copy of each. If a panel says **Open Wingman** while the app is open, enable **Wingman Navigation & Tablet Controls** and **SC Radio** on the same assistant. Turn on **Tablet controls**, allow **Wingman Controls** in VerseMFD and ask “Check tablet controls.”
 
 On **Radio console**, tap **Prev** or **Next** to browse the stations in your list. Audio continues until you choose **Tune** within 20 seconds. On older displays the same controls are on **Stations**. **Back** and **Skip** change tracks in a collection. **List** plays your personal playlist.
 
-The meter shows your chosen volume. Say “Set music volume to 15%” for an exact setting. With **Wingman Controls 0.1.4**, long song titles scroll while playing. A station that sends no usable song tags shows just its name. If a name is hidden, use a short, unique label without a filename, link or address.
+The meter shows your chosen volume. Say “Set music volume to 15%” for an exact setting. With mpv and **Wingman Controls 0.1.4** or later, long song titles scroll while playing. Windows audio shows the station name. If a name is hidden, use a short, unique label without a filename, link or address.
 
 ### Make room for voice chat on Windows
 
@@ -76,7 +78,7 @@ SC Radio fades back after a short pause. If you adjust the volume during a call,
 
 | Problem | What to try |
 | --- | --- |
-| Player missing | Run the Windows helper or select the full path to your installed mpv executable. |
+| Player missing | Extract the entire skill, including `dependencies`. If Windows audio is unavailable, use the mpv helper or select your own executable. |
 | Download or player verification failed | Don’t run the unverified player. If the helper identifies an incomplete or modified installation, quit Wingman and move only that SC Radio player folder aside. Run setup again or select a trusted mpv installation. |
 | One station is silent | Try another preset. Check the source address and whether the broadcast is live. For a podcast, check that the feed includes a public HTTPS audio file. |
 | Every source is silent | Check your default audio output. Say “Unmute the music,” set a volume and try again. Stop playback before switching players. |

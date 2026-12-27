@@ -1,0 +1,44 @@
+[
+  {
+    "name": "winrt-runtime",
+    "file": "winrt_runtime-4.2.1-cp311-cp311-win_amd64.whl",
+    "url": "https://files.pythonhosted.org/packages/b2/44/2e02161b648e88efa41b0cea956d2d8d6809c8bc1d0651e11d0aa4d28841/winrt_runtime-4.2.1-cp311-cp311-win_amd64.whl",
+    "sha256": "85ba6203ac77d553af16d2f1b49291c68455d0f82368398062773dc32dcebceb"
+  },
+  {
+    "name": "winrt-Windows.Foundation",
+    "file": "winrt_windows_foundation-4!10.0.28000.3231-py3-none-any.whl",
+    "url": "https://files.pythonhosted.org/packages/6e/f9/05a17b5add977507d97d6ef48094268f9616743faafef00927f57249e6b4/winrt_windows_foundation-4!10.0.28000.3231-py3-none-any.whl",
+    "sha256": "6ea26d3eba0a2ca7652f7aabb86d4d6887506a5ea2daad9c5784ee0359d4097d"
+  },
+  {
+    "name": "winrt-Windows.Foundation.Collections",
+    "file": "winrt_windows_foundation_collections-4!10.0.28000.3231-py3-none-any.whl",
+    "url": "https://files.pythonhosted.org/packages/d3/9f/457101c97918b7569fc202e776a2ec82b678d2c06f06b48d6dc2b57fb68a/winrt_windows_foundation_collections-4!10.0.28000.3231-py3-none-any.whl",
+    "sha256": "a4bf6ec4f714c7feb00edb2bb3bd04231828eb81ae7a21ae50c19e3ad703f5a7"
+  },
+  {
+    "name": "winrt-Windows.Storage.Streams",
+    "file": "winrt_windows_storage_streams-4!10.0.28000.3231-py3-none-any.whl",
+    "url": "https://files.pythonhosted.org/packages/0d/b3/28db333a97719943051dfd3fab36867ef63ba960b3ee39170d60d99bc502/winrt_windows_storage_streams-4!10.0.28000.3231-py3-none-any.whl",
+    "sha256": "b6ac387a83520ee3c4f27ee728612c108751fcbeaa1af7cddc75e786ec8fe7c3"
+  },
+  {
+    "name": "winrt-Windows.Media.Playback",
+    "file": "winrt_windows_media_playback-4!10.0.28000.3231-py3-none-any.whl",
+    "url": "https://files.pythonhosted.org/packages/46/06/563b5ea224743c72ca0cd7f2281b03b4f612bc0244b414193a9fd06208cc/winrt_windows_media_playback-4!10.0.28000.3231-py3-none-any.whl",
+    "sha256": "1102cb3e90d619f22b05af7912e1f1d22d737321204455edcb3360a77044d409"
+  },
+  {
+    "name": "winrt-Windows.Media.Core",
+    "file": "winrt_windows_media_core-4!10.0.28000.3231-py3-none-any.whl",
+    "url": "https://files.pythonhosted.org/packages/1c/2f/5eb119dbaa9f801eda84d0ac25c3a5aafac9c87659e64dc7659bb846939d/winrt_windows_media_core-4!10.0.28000.3231-py3-none-any.whl",
+    "sha256": "9f490471ab39f24a0171b54cff48e50df814244fd20064498bda00931c1354a5"
+  },
+  {
+    "name": "winrt-Windows.Media",
+    "file": "winrt_windows_media-4!10.0.28000.3231-py3-none-any.whl",
+    "url": "https://files.pythonhosted.org/packages/0f/29/595bc6cc26a07e2bcfb99af5cd9a71daf787685f89b848c61f681357cb26/winrt_windows_media-4!10.0.28000.3231-py3-none-any.whl",
+    "sha256": "97d86f60f50f2bfa53d20cdc5ebac2f72c583eb0b4387dcd45af3bafedf760f7"
+  }
+]

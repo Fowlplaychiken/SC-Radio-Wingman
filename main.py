@@ -25,12 +25,17 @@ from sc_radio_focus import RadioFocus
 from sc_radio_pulsenet import PulseNetCatalog
 from sc_radio_sources import TIMEOUT_SECONDS, latest_audio_enclosure, validate_feed_url
 from sc_radio_tinytag import TinyTag, TinyTagException
+from sc_radio_windows import WindowsAudio
 from services.file import get_audio_library_dir
 from skills.skill_base import Skill
 
 
 class PlaybackError(RuntimeError):
     pass
+
+
+class PlayerMissing(PlaybackError):
+    """Normal Windows install without mpv. Never mask an invalid player setting or altered file."""
 
 
 def player_executable(configured: str) -> Path:
@@ -58,7 +63,7 @@ def player_executable(configured: str) -> Path:
             except OSError:
                 pass
             raise PlaybackError("SC Radio's downloaded mpv failed verification. See the README for repair steps.")
-        raise PlaybackError("mpv was not found. Run setup-player.ps1 from the SC Radio folder or set the mpv executable path.")
+        raise PlayerMissing("mpv was not found. Check the SC Radio setup guide.")
 
     for directory in ("/usr/bin", "/usr/local/bin", "/opt/homebrew/bin", "/opt/local/bin", "/Applications/mpv.app/Contents/MacOS"):
         path = Path(directory) / expected_name
@@ -272,6 +277,7 @@ class SkillLoopPortal:
 
 class Player:
     def __init__(self):
+        self.windows = None
         self.process = None
         self.job_handle = None
         self.reader = self.writer = None
@@ -282,6 +288,8 @@ class Player:
 
     @property
     def running(self):
+        if self.windows is not None:
+            return self.windows.running
         return self.process is not None and self.process.returncode is None
 
     async def start(
@@ -289,7 +297,20 @@ class Player:
         youtube_resolver: str | None = None,
     ):
         await self.stop()
-        path = player_executable(executable)
+        try:
+            path = player_executable(executable)
+        except PlayerMissing:
+            if youtube_resolver:
+                raise PlaybackError("This video service also needs mpv. Direct radio stations work without it.") from None
+            native = WindowsAudio()
+            try:
+                await native.start(sources, volume, shuffle)
+                self.windows = native
+                return
+            except (ImportError, AttributeError):
+                raise PlaybackError("Install the complete SC Radio ZIP for Wingman on Windows x64 or select mpv.") from None
+            except (OSError, ValueError, TypeError, RuntimeError):
+                raise PlaybackError("Windows could not play this source. Check the station or try mpv in SC Radio.") from None
         if os.name == "nt":
             address = rf"\\.\pipe\wingman-sc-radio-{uuid4().hex}"
             kwargs = {"creationflags": subprocess.CREATE_NO_WINDOW}
@@ -372,6 +393,11 @@ class Player:
         return reader, asyncio.StreamWriter(transport, protocol, reader, loop)
 
     async def command(self, *args):
+        if self.windows is not None:
+            try:
+                return await self.windows.command(*args)
+            except (OSError, ValueError, RuntimeError, IndexError, TypeError):
+                raise PlaybackError("Windows could not apply that audio command.") from None
         if not self.running or not self.writer:
             raise PlaybackError("The radio player has stopped.")
         self.request_id += 1
@@ -392,6 +418,9 @@ class Player:
         raise PlaybackError("The radio player did not respond.")
 
     async def stop(self):
+        if self.windows is not None:
+            native, self.windows = self.windows, None
+            native.close()
         self.ipc_address = None
         await self.titles.close()
         if self.writer:

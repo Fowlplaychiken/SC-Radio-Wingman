@@ -1,9 +1,11 @@
-"""Build the source-only SC Radio install archive from this standalone checkout."""
+"""Build the self-contained SC Radio install archive from this standalone checkout."""
 
 import argparse
 from hashlib import sha256
 from pathlib import Path
 from zipfile import ZIP_DEFLATED, ZipFile, ZipInfo
+
+from windows_audio import windows_audio
 
 ROOT = Path(__file__).resolve().parents[1]
 TINYTAG_HASHES = {
@@ -30,6 +32,7 @@ FILES = (
     "setup-player.ps1",
     "dependencies/sc_radio_display.py",
     "dependencies/sc_radio_focus.py",
+    "dependencies/sc_radio_windows.py",
     "dependencies/sc_radio_pulsenet.py",
     "dependencies/sc_radio_sources.py",
     "dependencies/sc_panel_link_v1.py",
@@ -40,8 +43,18 @@ FILES = (
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("output", type=Path, help="Path to the new sc_radio ZIP")
-    out = parser.parse_args().output
+    parser.add_argument("--wheels", type=Path, help="Use already downloaded, hash-checked wheels offline")
+    args = parser.parse_args()
+    out = args.output
     members = {name: (ROOT / name).read_bytes() for name in FILES}
+    # A fresh checkout can use either Git line-ending convention.
+    for name in members:
+        if name != "logo.png" and name not in TINYTAG_HASHES:
+            members[name] = members[name].replace(b"\r\n", b"\n")
+    members.update(windows_audio(args.wheels))
+    members["NOTICE.md"] = members["NOTICE.md"].replace(
+        b"](scripts/windows-audio.lock.json)", b"](dependencies/windows-audio.lock.json)"
+    )
     # Download links are relative on GitHub. Offline, point back to the public archive.
     members["README.md"] = members["README.md"].replace(
         b"](downloads/", b"](https://github.com/Fowlplaychiken/SC-Radio-Wingman/raw/NewRepo/downloads/"
