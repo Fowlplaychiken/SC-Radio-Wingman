@@ -33,6 +33,33 @@ In Wingman’s **Audio Library**, add MP3 or WAV files. In **SC Radio → Person
 
 Start personal music before adding songs to the queue. A live station may return to the current broadcast after a pause. You can’t restart a live broadcast from the beginning.
 
+## Flight Mix
+
+1. Add MP3 or WAV files to Wingman’s **Audio Library** and choose them in **SC Radio → Personal playlist**. Start with several tracks. The download contains no music.
+2. Say **“Play Flight Mix”**. On a paired VerseMFD Radio console, use **Prev** or **Next** to find **Flight Mix**, then tap **Tune**.
+3. Try **“Set Flight Mix to calm”**, **“Play something energetic”** or **“Follow my flight.”** Changing the mood alone never starts the player.
+
+| If you want to… | Say… |
+| --- | --- |
+| Hold one mood until changed | “Set Flight Mix to calm, cruise or energy” (choose one) |
+| Return to automatic choices | “Follow my flight” |
+| Influence a future pick | “More like this” or “Less like this” |
+| Check or clear ratings | “Show Flight Mix preferences” or “Reset Flight Mix ratings” |
+| Keep a copy | “Save this song” or “Save the previous song” |
+| Hear it again | “List my favorites”, then “Play favorite one” |
+| Get past a track or a break | “Skip” |
+| Hear occasional fictional ads | “Turn station spots on” or “Turn station spots off” |
+
+**Automatic moods.** With live Wingman telemetry, the station favors calmer music for mining, salvage and landing, a steady groove for quantum travel and higher energy for combat. It waits for a stable change and eases out of combat. A lost feed returns to a general mix. The station never reads game memory, controls the game or starts on its own. Manual moods work without telemetry.
+
+**Organize music.** The station reads genre tags. For exact control, after the first tune, put your own tracks directly in the `Music/calm`, `Music/cruise` and `Music/energy` folders under Wingman’s generated files for `ScRadio/Flight Mix`. On Windows, paste `%APPDATA%\ShipBit\WingmanAI\generated_files\ScRadio\Flight Mix` into File Explorer. Use up to 100 files per folder, at most 128 MiB each. Missing styles fall back to available music. Rename any custom broadcast called “Flight Mix” to see the built-in station on the tablet.
+
+**What stays local.** The station keeps recent track IDs, ratings by activity and mood, bookmarks and favorites per assistant. Skip leaves ratings alone. Favorites hold up to 2 GiB of exact audio outside the rotation cache. Save only music you can copy. Changes to the source before saving may make it unavailable. On live radio, “Save this song” bookmarks the station and broadcast title if available. It never records the stream. Ask for “my radio bookmarks” to see them.
+
+**Voice and calls.** Music dips while Wingman speaks. Discord ducking remains optional. Fictional breaks are off by default. When enabled they use Wingman’s configured voice, which may use a paid speech service. They wait for at least four complete songs and 12 minutes, and defer to detected calls, speech and busy flight phases. They never turn on Radio Chatter.
+
+**Optional models.** Named moods need no model call from the station. With **Interpret music descriptions** on, a short musical description can go to Wingman’s decision model. It can decline a poor match. [Original generation](studio.md) is a separate, advanced option, off by default.
+
 ## Add a station or podcast
 
 Open **SC Radio → Station list**. Keep presets you want and add one source per line. Choose unique names of up to 60 characters. Replace the sample addresses with a broadcaster’s direct HTTPS audio stream or a publisher’s public HTTPS podcast feed.
@@ -88,6 +115,6 @@ SC Radio fades back after a short pause. If you adjust the volume during a call,
 
 Stop playback and quit Wingman. For an update, move the old `sc_radio` folder outside `custom_skills` before extracting the new one. Keep the old folder until you’ve checked playback. Wingman saves your station list and music selection in your profile.
 
-To uninstall, remove SC Radio from your assistant, quit Wingman and remove its folder from `custom_skills`. Your mpv installation and Audio Library stay in place.
+To uninstall, remove SC Radio from your assistant, quit Wingman and remove its folder from `custom_skills`. Your mpv installation, Audio Library and Flight Mix files stay in place. Back up any favorites before removing the separate Flight Mix folder.
 
 [License](../LICENSE) · [Source and dependency notices](../NOTICE.md)

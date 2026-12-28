@@ -8,6 +8,7 @@ import json
 import os
 import re
 import shutil
+import sqlite3
 import subprocess
 import tempfile
 import threading
@@ -20,6 +21,7 @@ from urllib.parse import urlsplit
 from uuid import uuid4
 
 import sc_panel_link_v1
+from sc_radio_adaptive import ACTIONS, MOODS, STATION, FlightMix, describe
 from sc_radio_display import TitleFeed, display_text
 from sc_radio_focus import RadioFocus
 from sc_radio_pulsenet import PulseNetCatalog
@@ -291,6 +293,12 @@ class Player:
         if self.windows is not None:
             return self.windows.running
         return self.process is not None and self.process.returncode is None
+
+    @property
+    def ended_normally(self):
+        if self.windows is not None:
+            return self.windows.ended.is_set() and not self.windows.failed.is_set()
+        return self.process is not None and self.process.returncode == 0
 
     async def start(
         self, executable: str, sources: list[str], volume: int, *, shuffle: bool = False,
@@ -571,6 +579,7 @@ class ScRadio(Skill):
         self.portal = SkillLoopPortal()
         self.player = Player()
         self.focus = RadioFocus()
+        self.mix = FlightMix(self)
         self.pulsenet = PulseNetCatalog()
         self.lock = asyncio.Lock()
         self.source = None
@@ -600,6 +609,24 @@ class ScRadio(Skill):
 
     def get_tools(self):
         return [
+            tool_definition(
+                "sc_radio_mix",
+                "Play Flight Mix, an adaptive local music station. Use mood to pin calm, cruise or energy, "
+                "or auto to follow the flight. Mood alone never starts audio. Use describe only for a short "
+                "musical request, never chat or game information. Like/less rate this song for its activity. "
+                "Save the current or previous Flight Mix song, list favorites or play_saved by number. "
+                "Live radio saves only a title bookmark. Only enable fictional spoken spots, reset ratings, "
+                "request a potentially paid original (generate), or resolve a studio receipt on explicit request.",
+                {
+                    "action": {"type": "string", "enum": list(ACTIONS)},
+                    "mood": {"type": "string", "enum": list(MOODS)},
+                    "description": {"type": "string", "maxLength": 96},
+                    "number": {"type": "integer", "minimum": 1},
+                    "offset": {"type": "integer", "minimum": 0},
+                    "receipt": {"type": "string", "pattern": "^[a-f0-9]{32}$"},
+                },
+                ("action",),
+            ),
             tool_definition(
                 "sc_radio_list",
                 "List configured broadcast stations or selected local music by songs, artists, albums or genres. "
@@ -716,11 +743,13 @@ class ScRadio(Skill):
 
     async def _unload_on_owner_loop(self):
         async with self.lock:
+            await self.mix.stop()
             await self.focus.stop()
             await self.player.stop()
 
     async def unload(self):
         self.closed = True
+        self.mix.detach()
         self._detach_panel()
         try:
             await self.portal.aclose(self._unload_on_owner_loop)
@@ -738,6 +767,14 @@ class ScRadio(Skill):
             if not ready or self.closed:
                 return "SC Radio is unavailable.", ""
 
+        if tool_name == "sc_radio_mix" and parameters.get("action") == "describe":
+            if not self.mix.enabled or self._setting("flight_mix_decisions") is not True:
+                return "Choose calm, cruise or energy, or enable music descriptions in SC Radio.", ""
+            choice = await describe(self.wingman, parameters.get("description"))
+            if choice is None:
+                return "Which mood fits best: calm, cruise or energy? Nothing changed.", ""
+            parameters = {"action": "mood", "mood": choice}
+
         async def execute_on_owner_loop():
             # This snapshot has no awaits or player I/O. It must not queue behind playback.
             if tool_name == "sc_radio_control" and parameters.get("status_format") == "display" and parameters.get("action") == "status":
@@ -747,7 +784,7 @@ class ScRadio(Skill):
                     return "SC Radio is disabled.", ""
                 try:
                     return await self._execute(tool_name, parameters), ""
-                except (OSError, ValueError, PlaybackError) as error:
+                except (OSError, ValueError, PlaybackError, sqlite3.Error) as error:
                     # Keep local paths, URLs and process logs out of tool replies.
                     if isinstance(error, PlaybackError):
                         return str(error), ""
@@ -757,7 +794,9 @@ class ScRadio(Skill):
                     )
 
         try:
-            return await self.portal.call(execute_on_owner_loop)
+            result = await self.portal.call(execute_on_owner_loop)
+            self.mix.sync_core()
+            return result
         except SkillLoopClosed:
             return "SC Radio is disabled.", ""
 
@@ -769,6 +808,8 @@ class ScRadio(Skill):
             or parameters["station_format"] != "json"
         ):
             return "Use station_format json only when listing stations."
+        if tool_name == "sc_radio_mix":
+            return await self.mix.command(parameters)
         if tool_name == "sc_radio_list":
             return await self._list(
                 parameters.get("kind"), parameters.get("station_offset", 0),
@@ -803,6 +844,8 @@ class ScRadio(Skill):
 
     async def _list(self, kind, station_offset=0, *, json_page=False):
         stations, paths = self._sources(include_music=kind != "stations")
+        if self.mix.enabled and STATION.casefold() not in {s.casefold() for s in stations}:
+            stations[STATION] = ""
         if type(station_offset) is not int or station_offset < 0:
             return "Choose a nonnegative station offset."
         if kind in (None, "stations") and self._pulsenet_enabled():
@@ -849,6 +892,8 @@ class ScRadio(Skill):
         if kind == "station":
             key = name.strip().casefold() if isinstance(name, str) else ""
             matches = [(label, url) for label, url in stations.items() if label.casefold() == key]
+            if not matches and key == STATION.casefold() and self.mix.enabled:
+                return await self.mix.tune()
             if not matches and self._pulsenet_enabled():
                 matches = [
                     (label, url) for label, url in (await self.pulsenet.stations()).items()
@@ -923,6 +968,7 @@ class ScRadio(Skill):
             player_options["youtube_resolver"] = str(Path(resolver).resolve())
         if shuffle and kind != "playlist":
             label = f"Shuffled {label}"
+        await self.mix.stop()
         await self.focus.stop()
         self.source = None
         self.display_paused = self.display_muted = self.display_station = self.display_volume = None
@@ -950,7 +996,10 @@ class ScRadio(Skill):
         # The optional tag never enters the voice/model tool response. Local files
         # require separate consent. Unlabelled tracks never use a path as a title.
         extra = {}
-        if panel and active and self.source and getattr(self.player, "ipc_address", None):
+        if panel and active and self.mix.active:
+            if self.mix.current and self.mix.current.title and self._setting("tablet_music_titles") is True:
+                extra["song"] = self.mix.current.title
+        elif panel and active and self.source and getattr(self.player, "ipc_address", None):
             broadcast = self.source[0] in ("station", "station_mix", "online_playlist")
             if broadcast or self._setting("tablet_music_titles") is True:
                 title = self.player.titles.sample(self.player.ipc_address, self.player._connect)
@@ -990,6 +1039,8 @@ class ScRadio(Skill):
         return cached[1].description() if cached else path.name
 
     async def _queue(self, action, name, artist, album):
+        if self.mix.active:
+            return "Use Flight Mix ratings or play a personal playlist to edit the queue."
         if not self.player.running or not self.source or self.source[0] in ("station", "station_mix", "online_playlist"):
             return "Start playing personal music to use the queue."
         if action == "show":
@@ -1014,11 +1065,23 @@ class ScRadio(Skill):
 
     async def _control(self, action):
         if action == "stop":
+            await self.mix.stop()
             await self.focus.stop()
             self.display_paused = None
             await self.player.stop()
             self.source = None
             return "SC Radio stopped."
+        if self.mix.active and action in ("skip", "previous"):
+            return await self.mix.advance(previous=action == "previous")
+        if self.mix.active:
+            reply = self.mix.during_spot(action)
+            if reply:
+                return reply
+            if action == "resume" and self.display_paused and not self.player.running:
+                self.display_paused = False
+                return "SC Radio resumed."
+        if self.mix.active and action in ("repeat_one", "repeat_all", "repeat_off"):
+            return "Flight Mix rotates automatically. Use a personal playlist for repeat."
         if not self.player.running or not self.source:
             return "SC Radio is idle."
         kind, label = self.source

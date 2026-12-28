@@ -2,7 +2,7 @@
 
 Ask the [Wingman AI](https://www.wingman-ai.com/) voice assistant to play **Star Citizen Radio**, **The Base** or **HCN Radio**. Add your own stations, podcasts or music. SC Radio has its own volume, so you can turn down the music without changing Wingman’s voice.
 
-**[Download SC Radio](downloads/sc_radio-0.2.11.zip)** · [SHA-256 checksum](downloads/sc_radio-0.2.11.zip.sha256) · [Setup and troubleshooting](docs/usage.md)
+**[Download SC Radio](downloads/sc_radio-0.3.0.zip)** · [SHA-256 checksum](downloads/sc_radio-0.3.0.zip.sha256) · [Setup and troubleshooting](docs/usage.md)
 
 ![SC Radio station dial](assets/sc-radio.svg)
 
@@ -22,6 +22,12 @@ Ask the [Wingman AI](https://www.wingman-ai.com/) voice assistant to play **Star
 - “Stop the music.”
 
 For personal music, add MP3 or WAV files to Wingman’s **Audio Library**. Select them in **SC Radio → Personal playlist**, then say **“Shuffle my music.”**
+
+## Flight Mix
+
+Say **“Play Flight Mix”** to turn your selected music into a station. It follows Wingman’s activity signals when available. Try **“Keep it calm”**, **“Save the previous song”** or **“Follow my flight.”**
+
+Local playback works without a music account. Bring your own tracks. [Sort them by mood, replay favorites or turn on fictional sponsor breaks](docs/usage.md#flight-mix).
 
 ## Optional tablet controls
 
