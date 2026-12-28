@@ -100,6 +100,7 @@ class FlightMix:
         self.monitor = self.subscription = self.core_loop = self.spot = None
         self.spots = False
         self.completed = self.spot_index = 0
+        self._end_counted = False
         self.last_spot = 0.0
         self.problem = ""
 
@@ -183,6 +184,7 @@ class FlightMix:
 
     def _cancel_spot(self):
         if self.spot is not None:
+            self._end_counted = True
             self.spot.cancel()
             self.spot = None
 
@@ -190,18 +192,15 @@ class FlightMix:
         radio = self.radio
         track = await asyncio.to_thread(song.identified)
         self._cancel_spot()
-        muted = radio.display_muted is True
         if radio.player.running and radio.display_paused is not True:
             await self._fade(False)
         radio.source = None
         radio.display_paused = None
-        await radio.player.start(radio._setting("player_path") or "", [str(track.path)], 0)
-        if muted:
-            await radio.player.command("set_property", "mute", True)
-            await radio.player.command("set_property", "volume", radio.focus.level(radio._volume()))
+        await radio._start_output([str(track.path)], fade_in=True)
+        self._end_counted = False
         radio.source = ("flight_mix", STATION)
         radio.display_station = STATION
-        radio.display_paused, radio.display_muted = False, muted
+        radio.display_paused = False
         radio.display_volume = radio._volume()
         await self._fade(True)
         if not radio.player.running:
@@ -270,19 +269,25 @@ class FlightMix:
         self.radio.source = None
         self.problem = "Flight Mix stopped. Check your selected tracks and audio output."
 
-    def during_spot(self, action):
-        """A break belongs to this station. Never stop the host's shared voice output."""
-        if self.spot is None:
+    @property
+    def between_tracks(self):
+        return (self.active and not self.radio.player.running
+                and (self.spot is not None or self.radio.player.ended_normally))
+
+    def between_control(self, action):
+        """There is no player to control during a break. Keep the listener's intent."""
+        if not self.between_tracks:
             return None
         if action == "status":
-            return "Flight Mix is between songs."
+            return "Flight Mix is paused." if self.radio.display_paused else "Flight Mix is between songs."
         if action in ("mute", "pause"):
             self._cancel_spot()
-            if action == "mute":
-                self.radio.display_muted = True
-                return "SC Radio muted."
-            self.radio.display_paused = True
-            return "SC Radio paused."
+        if action in ("mute", "unmute"):
+            self.radio.mute_requested = self.radio.display_muted = action == "mute"
+            return "SC Radio muted." if action == "mute" else "SC Radio unmuted."
+        if action in ("pause", "resume"):
+            self.radio.display_paused = action == "pause"
+            return "SC Radio paused." if action == "pause" else "SC Radio resumed."
         return None
 
     async def advance(self, previous=False, selected=None):
@@ -347,9 +352,11 @@ class FlightMix:
             if not self.radio.player.ended_normally:
                 await self._fail()
                 return
-            self.completed += 1
-            if self._begin_spot():
-                return
+            if not self._end_counted:
+                self.completed += 1
+                self._end_counted = True
+                if self._begin_spot():
+                    return
         next_song = self.next_song
         if next_song:
             try:

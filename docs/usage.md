@@ -31,6 +31,8 @@ In Wingman’s **Audio Library**, add MP3 or WAV files. In **SC Radio → Person
 | Set an exact level | “Set music volume to 25%.” |
 | Silence the player | “Mute the music.” or “Stop the music.” |
 
+Mute carries over when you tune another station, switch to Flight Mix or change the volume. Say **“Unmute the music”** to hear the latest level. During a Flight Mix break you can pause and resume before the next track.
+
 Start personal music before adding songs to the queue. A live station may return to the current broadcast after a pause. You can’t restart a live broadcast from the beginning.
 
 ## Flight Mix

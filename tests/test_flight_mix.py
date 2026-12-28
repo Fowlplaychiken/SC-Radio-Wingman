@@ -180,6 +180,78 @@ def test_tablet_and_auto_switch_pause_mute_stop(radio, tmp_path):
     asyncio.run(run())
 
 
+def test_muted_retune_starts_silent_and_restores_current_level(radio, tmp_path):
+    async def run():
+        s = instance(radio, tmp_path)
+        fill(s)
+        try:
+            await command(s, "play")
+            await call(s, "control", action="mute")
+            await call(s, "volume", percent=27)
+            await call(s, "play", kind="station", name="Clouds")
+            assert s.player.starts[-1] == ("https://example.org/sky", 0)
+            assert s.player.muted and s.player.volume == 27
+            assert json.loads(await s._panel_reading())["muted"] is True
+            await call(s, "volume", percent=36)
+            await command(s, "play")
+            assert s.player.muted and s.player.volume == 36
+            await call(s, "control", action="unmute")
+            assert not s.player.muted and s.player.volume == 36
+        finally:
+            await s.unload()
+    asyncio.run(run())
+
+
+def test_failed_retune_cannot_drop_mute_or_leave_a_hidden_player(radio, tmp_path):
+    async def run():
+        s = instance(radio, tmp_path)
+        try:
+            await call(s, "play", kind="station", name="Clouds")
+            await call(s, "control", action="mute")
+            send = s.player.command
+
+            async def unavailable(*args):
+                raise radio.PlaybackError("Player unavailable.")
+
+            s.player.command = unavailable
+            assert "unavailable" in await call(s, "play", kind="station", name="Clouds")
+            assert not s.player.running and not s.source and s.player.starts[-1][1] == 0
+            s.player.command = send
+            await call(s, "play", kind="station", name="Clouds")
+            assert s.player.muted and s.player.starts[-1][1] == 0
+        finally:
+            await s.unload()
+    asyncio.run(run())
+
+
+def test_between_songs_pause_resume_and_mute_use_same_station(radio, tmp_path):
+    async def run():
+        s = instance(radio, tmp_path)
+        fill(s)
+        try:
+            await command(s, "play")
+
+            async def gap():
+                async with s.lock:
+                    s.player.running, s.player.ended_normally = False, True
+                    s.mix.spot = asyncio.get_running_loop().create_future()
+                    assert "paused" in await s._control("pause")
+                    await s.mix._tick()
+                    assert not s.player.running
+                    assert json.loads(s._display_status())["state"] == "paused"
+                    assert "muted" in await s._control("mute")
+                    assert "unmuted" in await s._control("unmute")
+                    assert "resumed" in await s._control("resume")
+                    await s.mix._tick()
+                    assert s.mix.completed == 0
+                    assert s.player.running and not s.player.muted
+
+            await s.portal.call(gap)
+        finally:
+            await s.unload()
+    asyncio.run(run())
+
+
 def test_confirmed_recall_changed_source_and_listeners(radio, tmp_path):
     async def run():
         s = instance(radio, tmp_path)

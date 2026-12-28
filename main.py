@@ -587,6 +587,7 @@ class ScRadio(Skill):
         self.volume = None
         self.display_paused = None
         self.display_muted = None
+        self.mute_requested = False
         self.display_station = None
         self.display_volume = None
         self.closed = False
@@ -881,6 +882,23 @@ class ScRadio(Skill):
         songs = f"Selected songs: {', '.join(track.description() for track in tracks) or 'none'}."
         return songs if kind == "songs" else f"{station_list} {songs}"
 
+    async def _start_output(self, sources, *, fade_in=False, **options):
+        # Every backend starts a fresh player. A muted retune must be silent
+        # before the first sample, including while waiting for player controls.
+        volume = self.focus.level(self._volume())
+        muted = self.mute_requested
+        await self.player.start(
+            self._setting("player_path") or "", sources, 0 if fade_in or muted else volume, **options,
+        )
+        if muted:
+            try:
+                await self.player.command("set_property", "mute", True)
+                await self.player.command("set_property", "volume", volume)
+            except BaseException:
+                await self.player.stop()
+                raise
+        self.display_muted = muted
+
     async def _play(self, kind=None, name=None, shuffle=False, artist=None, album=None, station_names=None):
         if type(shuffle) is not bool:
             return "Shuffle must be true or false."
@@ -972,11 +990,9 @@ class ScRadio(Skill):
         await self.focus.stop()
         self.source = None
         self.display_paused = self.display_muted = self.display_station = self.display_volume = None
-        await self.player.start(
-            self._setting("player_path") or "", sources, min(100, max(0, self._volume())), **player_options,
-        )
+        await self._start_output(sources, **player_options)
         self.source = (kind, label)
-        self.display_paused = self.display_muted = False
+        self.display_paused = False
         self.display_volume = self._volume()
         if kind in ("station", "online_playlist"):
             self.display_station = display_text(label, 60)
@@ -985,7 +1001,11 @@ class ScRadio(Skill):
         return f"Playing {label}."
 
     def _display_status(self, *, panel=False):
-        if not self.player.running:
+        if self.mix.between_tracks and self.display_paused:
+            state = "paused"
+        elif self.mix.between_tracks:
+            state = "unknown"
+        elif not self.player.running:
             state = "idle"
         elif not self.source or self.display_paused is None:
             state = "unknown"
@@ -996,7 +1016,7 @@ class ScRadio(Skill):
         # The optional tag never enters the voice/model tool response. Local files
         # require separate consent. Unlabelled tracks never use a path as a title.
         extra = {}
-        if panel and active and self.mix.active:
+        if panel and active and self.mix.active and self.player.running:
             if self.mix.current and self.mix.current.title and self._setting("tablet_music_titles") is True:
                 extra["song"] = self.mix.current.title
         elif panel and active and self.source and getattr(self.player, "ipc_address", None):
@@ -1074,15 +1094,15 @@ class ScRadio(Skill):
         if self.mix.active and action in ("skip", "previous"):
             return await self.mix.advance(previous=action == "previous")
         if self.mix.active:
-            reply = self.mix.during_spot(action)
+            reply = self.mix.between_control(action)
             if reply:
                 return reply
-            if action == "resume" and self.display_paused and not self.player.running:
-                self.display_paused = False
-                return "SC Radio resumed."
         if self.mix.active and action in ("repeat_one", "repeat_all", "repeat_off"):
             return "Flight Mix rotates automatically. Use a personal playlist for repeat."
         if not self.player.running or not self.source:
+            if action == "unmute" and self.mute_requested and not self.player.running:
+                self.mute_requested = False
+                return "SC Radio unmuted."
             return "SC Radio is idle."
         kind, label = self.source
         online_playlist = kind in ("station_mix", "online_playlist")
@@ -1120,8 +1140,10 @@ class ScRadio(Skill):
             return "SC Radio paused." if action == "pause" else "SC Radio resumed."
         if action in ("mute", "unmute"):
             self.display_muted = None
+            if action == "mute":
+                self.mute_requested = True
             await self.player.command("set_property", "mute", action == "mute")
-            self.display_muted = action == "mute"
+            self.mute_requested = self.display_muted = action == "mute"
             return "SC Radio muted." if action == "mute" else "SC Radio unmuted."
         if action == "restart":
             if kind == "station":
