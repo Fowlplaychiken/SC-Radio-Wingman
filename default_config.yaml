@@ -1,13 +1,13 @@
 module: skills.sc_radio.main
 name: ScRadio
 api_version: 3
-version: 0.2.11
+version: 0.3.0
 display_name: SC Radio
 author: Star Citizen Computer contributors
 description:
-  en: Play community radio or your selected Wingman Audio Library songs by voice or from VerseMFD.
+  en: Play community radio, your music or a Flight Mix that follows your activity. Use voice or VerseMFD.
 hint:
-  en: List broadcast stations or personal music. Play by song, artist, album, or genre. Shuffle music, manage the queue, or control playback.
+  en: List stations, play music or tune to Flight Mix. Change the mood, rate songs, save this or the previous track and replay favorites.
 tags:
   - Audio
   - Game
@@ -44,6 +44,18 @@ custom_properties:
   - id: discord_ducking
     name: Let the Discord voice panel lower music
     hint: On Windows, follow the companion's Lower or Silence setting while it reports voice activity. Only SC Radio changes. Leave off for constant volume.
+    property_type: boolean
+    value: false
+    required: false
+  - id: flight_mix_enabled
+    name: Show Flight Mix
+    hint: Select MP3 or WAV files below, then say “Play Flight Mix” or choose it in VerseMFD. Only this station follows Wingman's live activity. Say “calm”, “cruise”, “energy” or “follow my flight”.
+    property_type: boolean
+    value: true
+    required: false
+  - id: flight_mix_decisions
+    name: Interpret music descriptions
+    hint: Optionally send a short musical description to Wingman's configured decision model. The three named moods always work without it.
     property_type: boolean
     value: false
     required: false

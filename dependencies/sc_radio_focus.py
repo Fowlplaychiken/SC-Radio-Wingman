@@ -43,6 +43,7 @@ class RadioFocus:
 
     def __init__(self):
         self.gain = 1.0
+        self.call_active = False
         self._task = None
         self._until = 0.0
         self._held = 1.0
@@ -62,26 +63,37 @@ class RadioFocus:
     def start(self, radio, active=None):
         if active is None:
             if os.name != "nt":
-                return
-            active = _event_open()
+                active = lambda _: False
+            else:
+                active = _event_open()
         self._task = asyncio.create_task(self._run(radio, active))
 
     async def _run(self, radio, active):
         loop = asyncio.get_running_loop()
         last = loop.time()
         retry = False
-        while radio.player.running and not radio.closed:
+        mix = getattr(radio, "mix", None)
+        while not radio.closed and (radio.player.running or (mix and mix.active)):
             await asyncio.sleep(0.08 if self.gain < 1 else 0.12)
             async with radio.lock:
-                if not radio.player.running or radio.closed:
+                if radio.closed:
                     break
                 now = loop.time()
                 volume = radio._volume()
                 before = self.level(volume)
                 requested = next((gain for key, gain in EVENTS if active(key)), 1.0)
+                self.call_active = requested < 1
+                if mix and mix.active:
+                    if radio._setting("discord_ducking") is not True:
+                        requested = 1.0
+                    if mix.speaking:
+                        requested = min(requested, 0.24)
                 self.step(requested, now, min(now - last, 0.16))
                 last = now
                 after = self.level(volume)
+                if not radio.player.running:
+                    retry = True
+                    continue
                 if before == after and not retry:
                     continue
                 try:
@@ -102,4 +114,5 @@ class RadioFocus:
                 await self._task
         self._task = None
         self.gain = self._held = 1.0
+        self.call_active = False
         self._until = 0.0
